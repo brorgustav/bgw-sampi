@@ -48,6 +48,24 @@ def binding(values, board, key, *, keys=None):
 
 
 @dataclass(frozen=True)
+class KeyPrompt:
+    """One physical key request, shared by the terminal and Pirate LCD."""
+    action: str
+    keyboard: str
+    instruction: str
+    controls: str
+    step: int = 0
+    total: int = 0
+    next_action: str = ''
+    last_key: str = ''
+    warning: str = ''
+
+    @property
+    def progress(self):
+        return f'{self.step}/{self.total}' if self.total else ''
+
+
+@dataclass(frozen=True)
 class Keyboard:
     id: str
     name: str
@@ -122,6 +140,11 @@ class Draft:
         self.keys = self.original.copy()
         self.history = []
 
+    @property
+    def device_keys(self):
+        """Include only this device's manual keys when previewing the draft."""
+        return dict(self.keyboard.inherited) | self.keys
+
     def assign(self, key, action):
         if key not in calculator.DEFAULTS or (action is not None and action not in calculator.ACTIONS):
             raise ValueError('Unknown key or action')
@@ -133,7 +156,7 @@ class Draft:
         else:
             self.keys[key] = action
 
-    def move(self, key, action, *, single=False):
+    def move(self, key, action, *, single=False, keep=()):
         """Move one action on this device. Undo restores all affected keys."""
         if key not in calculator.DEFAULTS or action not in calculator.ACTIONS or action == 'Disabled':
             raise ValueError('Unknown key or action')
@@ -141,7 +164,7 @@ class Draft:
         updated = self.keys.copy()
         target = shared_action(action, single)
         for previous, value in (manual | self.keys).items():
-            if shared_action(value, single) == target and previous != key:
+            if previous != key and previous not in keep and shared_action(value, single) == target:
                 # Removing an override alone might revive a manual assignment.
                 if previous in manual:
                     updated[previous] = 'Disabled'

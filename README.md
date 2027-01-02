@@ -1460,9 +1460,12 @@ uses the terminal shortcuts.
    **Open menu** for a standalone board. **More actions** lets you add
    individual controls, such as **Play & record → Loop**.
    Use **Space** in the terminal or **Right** on the controller to toggle.
-5. Choose **Start**. Press one physical key per prompt, in order. Sample
-   slots come first, then controls in the order you checked them. The
-   first key identifies the keyboard. You can navigate over SSH.
+5. Choose **Start**. At **Press a key**, tap one physical key per prompt.
+   The first press selects the keyboard. Check its name and ID on screen.
+   Slots come first, then controls in the order you checked them.
+   **Quick setup** moves each action you relearn off its old keys on
+   this keyboard. Skipped actions keep their keys unless you reuse one
+   for another action. Use **Map one key** to keep two shortcuts.
 6. **Review changes** shows each new assignment and what it replaces.
    **Undo last edit** steps back. Choose **Apply** once to activate the map in Sampi.
    In `sampi-config`, press **S** to save for the next launch. If Sampi has
@@ -1471,13 +1474,18 @@ uses the terminal shortcuts.
 **Mapping Escape** works during capture. Press the physical **Esc** key on
 the keyboard connected to the Pi to assign the current step. Press it again
 during that pass to pause. To pause without assigning a key, use **Esc**
-over SSH, press **B** on the Pirate panel or wait 15 seconds. Choose **Undo
-last key**, **Skip this action**, **Review now** or **Cancel setup**.
+over SSH, press **B** on the Pirate panel or wait 15 seconds. On a rotated
+panel, use the button shown on screen. Choose **Undo last key**, **Skip this
+action**, **Review now** or **Cancel setup**. **Back** from **Paused**
+continues where you left off.
+
 On review, **Menu keys** shows how many of the four directions and
 **Open menu** are mapped. Select it to add only the missing actions.
 This pass skips keys already in use and asks you to try another key.
 Choose **Map more keys** for other actions. Your existing navigation
-keys stay active until Apply.
+keys stay active until Apply. If the keyboard driving the menu would
+lose navigation, choose **Add menu keys**. **Apply anyway** keeps the
+smaller map and lets a different controller take over immediately.
 
 ![Quick setup starting at A3, physical Escape learned on slot 1 and the pause options](docs/keyboard-range.png)
 
@@ -1485,7 +1493,10 @@ keys stay active until Apply.
 the keyboard and shows the assignment source. **KP 1** is keypad 1, **Row 1**
 is above the letters, **KP Enter** is on the keypad and **Return** is the
 main Enter key. Choose **Check another key** or **Edit this key**. Editing
-here creates or changes a map for that keyboard.
+here creates or changes a map for that keyboard. **Manual** identifies
+keys previously assigned to that specific numpad under input options.
+**Shared** and **Piano auto** only apply to keyboards without their own
+assignments. Changing a shared shortcut never fills a gap in a device map.
 
 **Map one key** asks for the key first. Other keys with the same action stay
 assigned. **Map by action** asks for the action first. For example, choose

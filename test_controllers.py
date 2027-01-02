@@ -122,6 +122,23 @@ class Controllers(unittest.TestCase):
         self.assertEqual(self.hub.slots['pad:' + BT], 15)
         self.assertEqual(self.controls.selected, 15)
 
+    def test_device_action_does_not_replace_shared_map_during_dispatch(self):
+        # A device action can open an editor which polls other keyboards.
+        c, hub = self.controls, self.hub
+        shared = c.keymap
+        custom = dict(self.extra, keys={'1': 'Play slot 4'})
+        usb, bt = hub.queue
+        def editor(*args, **kwargs):
+            play.side_effect = None
+            self.assertIs(c.keymap, shared)
+            hub.remap({'1': 'Play slot 6'})
+            hub.dispatch(('1', usb[1], usb[2]))
+        with patch.object(c, 'hit_slot', side_effect=editor) as play:
+            hub.dispatch(('1', custom, bt[2]))
+        self.assertEqual([call.args[0] for call in play.call_args_list], [3, 5])
+        self.assertEqual(custom['keys'], {'1': 'Play slot 4'})
+        self.assertEqual(c.keymap['1'], 'Play slot 6')
+
     def test_extra_pad_map_blocks_default_keys_and_incomplete_power_chords(self):
         self.controls.keymap.update({'1':'Copy pad', '3':'Paste pad', '4':'Undo'})
         self.extra['keys'] = {'1':'Copy pad','2':'Play slot 16'}

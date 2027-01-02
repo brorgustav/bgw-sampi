@@ -422,10 +422,10 @@ def keymaps(win, action, values, choose, on_change=None):
 
 
 def capture(win, values, title, *, device_only=False, rows=None, info=None,
-            gamepad_only=False, bluetooth_id=None, identify=False):
+            gamepad_only=False, bluetooth_id=None, identify=False, key_prompt=None):
     with key_reader(win, values, device_only=device_only, gamepad_only=gamepad_only,
                     bluetooth_id=bluetooth_id, default_rows=rows, identify=identify) as read:
-        return read(title, info=info)
+        return read(title, info=info, key_prompt=key_prompt)
 
 
 def keyboard_inputs(values, devices):
@@ -473,11 +473,11 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
     physical = set()
     session = object()
 
-    def read(title, *, rows=None, info=None, wizard=False):
+    def read(title, *, rows=None, info=None, wizard=False, key_prompt=None):
         nonlocal scan, next_scan, inherited
         batch = session if wizard else None
         screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
-               message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
+               message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.', key_prompt=key_prompt,
                footer='HID Esc maps / repeat or SSH Esc pauses' if wizard else
                       'HID Esc OK / SSH Esc cancels' if identify else 'Esc or Q cancel')
         deadline = time.monotonic() + LEARN_TIMEOUT
@@ -606,6 +606,8 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
     finally:
         if running:
             win.router.capturing_keys = False
+            if identify and win.router.owner:
+                win.router.mirror(None)
         raw.timeout(delay)
         if pad:
             pad.close()

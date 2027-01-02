@@ -90,7 +90,8 @@ def draw(win, controls, rate, glitches, midi, saving):
                 items = tuple(item + ' >' if i in links else item for i, item in enumerate(items))
             short = (len(items) <= 6 and items[-1:] == ('Back',) and
                      not (panel.tool or panel.confirm or panel.pairing or panel.missing_sample))
-            screen(win, title, items, index, hint, footer=keyboard_footer(panel), short_menu=short)
+            screen(win, title, items, index, hint, footer=keyboard_footer(panel), short_menu=short,
+                   key_prompt=getattr(panel.tool, 'key_prompt', None))
             return
         if panel.editor is not None:
             from panel_view import snapshot

@@ -49,6 +49,19 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## USB HID mapping menus
 
+- `Hub.dispatch` passes the resolved action to `Controls.pad` without
+  replacing the shared keymap. Editors can poll another device or save a
+  live remap inside that call. Preserve the outer press context on return.
+  The USB and Bluetooth regression in `test_local_hid` exercises the full
+  key vocabulary with sparse profiles and a third shared keyboard.
+- Quick setup moves each chosen action on the target device. Keys learned
+  in the same pass can intentionally address both a fixed slot and its
+  page pad. Only the keyboard driving the menu gets the extra navigation
+  warning. Applying a partial direction set releases menu ownership.
+- `keyboard_maps.KeyPrompt` carries a capture snapshot for the Pirate LCD,
+  nested terminal dialogs and the live TUI. Keep physical Escape assignable.
+  On hardware, check rotated buttons, pause and resume, and remapping the
+  only controller before unplugging the backup keyboard.
 - Both **Settings → Controllers → USB HID** and **sampi-config → MIDI &
   Controllers → USB HID** use `config_schema.CALCULATOR`. `keyboard_pages`
   groups all physical fields exactly once. `keypad_config.groups` groups

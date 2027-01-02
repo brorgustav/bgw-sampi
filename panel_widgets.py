@@ -363,9 +363,47 @@ def decision(draw, view, *, large=True):
         text(draw,137,y,verb,22 if large else 18,90,INK)
 
 
+def learn_key(draw, prompt, accent, *, large=True):
+    """A fixed capture target, distinct from a list of selectable actions."""
+    from graphic_display import font_at
+    p = prompt
+    size = 18 if large else 15
+    text(draw, 8, 17, 'Press a key', size+2, 154, INK)
+    text(draw, 232, 17, p.progress, size, 70, accent, 'rm')
+    draw.rounded_rectangle((8, 34, 231, 39), radius=2, fill=CARD)
+    if p.total:
+        progress = max(4, round(223*p.step/p.total))
+        draw.rounded_rectangle((8, 34, 8+progress, 39), radius=2, fill=accent)
+    text(draw, 120, 55, p.keyboard, size-1, 222, DIM, 'mm', minimum=13)
+    draw.rounded_rectangle((6, 70, 233, 124), radius=7, fill=accent)
+    px = size + 7
+    if draw.textlength(p.action, font=font_at(size)) <= 214:
+        text(draw, 120, 97, p.action, px, 214, BG, 'mm', minimum=size)
+    else:
+        for i, line in enumerate(wrap_oled_text(p.action, draw, font_at(size), 214)):
+            text(draw, 120, 85+i*23, line, size, 214, BG, 'mm')
+    if p.total:
+        for y, label, value in ((143, 'Next', p.next_action or 'Review'),
+                                (169, 'Last', p.last_key or '—')):
+            text(draw, 9, y, label, size-2, 45, DIM)
+            text(draw, 231, y, value, size, 174, INK, 'rm', minimum=13)
+    else:
+        text(draw, 120, 154, p.instruction, size, 224, DIM, 'mm')
+    draw.line((8, 187, 231, 187), fill=CARD)
+    if p.warning:
+        for i, line in enumerate(wrap_oled_text(p.warning, draw, font_at(size-1), 226)):
+            text(draw, 120, 203+i*21, line, size-1, 226, AMBER, 'mm')
+    else:
+        if p.total:
+            text(draw, 120, 202, p.instruction, size-2, 224, DIM, 'mm')
+        text(draw, 120, 224 if p.total else 213, p.controls, size-1, 224, accent, 'mm')
+
+
 def menu(draw, view, colour, accent, *, large=True):
     """Keep the selected row and its value visible on both displays."""
     from graphic_display import font_at
+    if colour and view.key_prompt:
+        return learn_key(draw, view.key_prompt, accent, large=large)
     title, items, index, hint = view.menu
     w, ink, muted, bg = (240,INK,DIM,BG) if colour else (128,1,1,0)
     buttons = colour and view.buttons

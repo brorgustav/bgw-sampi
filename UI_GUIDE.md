@@ -804,14 +804,19 @@ Select **Start**, then tap one physical key per prompt. Slots come first,
 followed by controls in selection order. To map **Esc**, press it on the
 physical keyboard. Press it again during the pass to pause. Panel **B**,
 **Esc** over SSH or 15 seconds of inactivity also pause without assigning
-a key. You can undo, skip, review or cancel without saving.
+a key. On a rotated panel follow the button shown on screen. **Back**
+from **Paused** continues capture. **Cancel setup** drops the current pass.
+The first key locks the pass to that keyboard. A duplicate key or a press
+on the wrong device leaves the current step waiting.
 
 ![Choosing a range, learning Escape for pad 1 and pausing to undo or skip](docs/keyboard-range.png)
 
 If **Menu keys** appears in review, you can select it to fill any gaps in
 the four directions and **Open menu**. This optional pass only accepts free
 keys so the new pad bindings stay intact. Skip it for a pads-only controller.
-Choose **Apply** once, or **Map more keys** to keep going. Apply saves live in
+If you are remapping the keyboard driving the menu and would lose navigation,
+choose **Add menu keys** or **Apply anyway** to switch to a second controller.
+Choose **Apply** to finish, or **Map more keys** to keep going. Apply saves live in
 Settings. In `sampi-config` press **S** for the next launch.
 See [Keyboard setup](README.md#set-up-one-keyboard).
 
@@ -820,6 +825,10 @@ that device, including Piano shortcuts. Add **Four arrows** and **Open menu**
 if you need to navigate from the same keyboard. **Remove mapping** clears
 one key. **Clear mappings → Apply** removes the wizard map. The shared keys
 return when no device assignments remain, including manual numpad mappings.
+**Assigned keys** includes those older manual keys when the reader can
+identify them. The hint says **Manual** or **Device**. **Quick setup** moves
+relearned actions to the new keys on this device. Existing maps are left
+alone until you apply an edit.
 
 To change the **shared** slot map, choose **MIDI & Controllers → USB HID →
 Shared keymap → Learn all sample slots**. Press one key per slot in order.

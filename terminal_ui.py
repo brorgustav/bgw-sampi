@@ -469,8 +469,9 @@ class Controls:
             self.mode = ''
         return grid_keys.run(self, f'Page slot {offset+1}', terminal_digit=self.physical_key is None)
 
-    def pad(self, key, *, fine=False, held=0):
-        action = self.keymap[key]
+    def pad(self, key, *, action=None, fine=False, held=0):
+        if action is None:
+            action = self.keymap[key]
         if not self.bank.pad_ab and action in layers.PAD_ACTIONS:
             return
         if action in layers.ACTIONS:

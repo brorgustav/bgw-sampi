@@ -1055,6 +1055,39 @@ class PhysicalInputs(TestCase):
         first.grab.assert_not_called()
         second.grab.assert_not_called()
 
+    def test_sparse_usb_and_bluetooth_maps_exclude_every_shared_key(self):
+        import keyboard_maps
+        # Cover the full keyboard vocabulary without presenting a gamepad
+        # (East and South together with a D-pad) to the discovery code.
+        keys = set(calculator.KEYS)
+        usb = self.attach(1, keys - {'Button SOUTH'}, uniq='USB keys')
+        bt = self.attach(2, keys - {'Button EAST'}, bus=5, uniq='12:34:56:78:9A:BC')
+        other = self.attach(3, ['Key Q', 'Row 1'], uniq='Shared keys')
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.keyboard_maps = {keyboard_maps.identify(d).id: dict(
+            name='Custom', keys={'Key Q': f'Play slot {slot}'}) for d, slot in ((usb, 4), (bt, 8))}
+        self.scan.scan()
+        router = self.router()
+        hub = router.hub
+        self.assertIsNone(hub.poll())
+        hub.remap(dict.fromkeys(keys, 'Play slot 15'))
+        for pad, _, _ in tuple(hub.queue):
+            if pad.device is other:
+                continue
+            self.assertEqual(pad.allowed, {'Key Q'})
+            self.assertFalse(pad.piano_keys)
+            self.assertFalse(pad.reboot_keys)
+            for name in pad.hid.keys - {'Key Q'}:
+                self.send(pad.device, (name, 1), (name, 0))
+                self.assertIsNone(hub.poll(), name)
+        for d, slot in ((usb, 4), (bt, 8), (other, 15)):
+            self.send(d, ('Key Q', 1), ('Key Q', 0))
+            for _ in range(2):
+                router.handle(hub.poll(), time.monotonic())
+            self.assertEqual(b.control_slot, slot - 1)
+        self.assertEqual(b.trigger_count, 3)
+
     def test_device_bindings_replace_shared_grid_piano_and_shortcuts_until_cleared(self):
         import keyboard_maps
         keys = ['Row 1', 'F3', 'Enter', 'Key Z', 'Key T', 'Key A', 'Key S', 'Down']
@@ -1324,6 +1357,47 @@ class PhysicalInputs(TestCase):
             self.assertFalse(panel.b.trigger_count)
             self.assertFalse(tool.changes)
         self.assertEqual(preferences.load(), before)
+
+    def test_remapping_the_navigator_offers_menu_keys_and_allows_another_controller(self):
+        import keyboard_maps
+        primary = self.attach(2, ['Left', 'Right', 'Down', 'Key Q'], uniq='Navigator')
+        other = self.attach(4, ['Left', 'Right', 'Down'], uniq='Backup')
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        tool = panel.tool
+        hub = router.hub
+        def tap(device, key):
+            self.send(device, (key, 1), (key, 0))
+            for _ in range(2):
+                router.handle(hub.poll(), time.monotonic())
+                panel.poll()
+
+        tool.edit('keyboard_maps')
+        tap(primary, 'Right')  # Quick setup
+        tap(primary, 'Right')  # Start
+        self.assertTrue(panel.learning_key)
+        tap(primary, 'Key Q')
+        tool.back()
+        tool.page.index = next(i for i, row in enumerate(tool.page.items) if row.label == 'Review now')
+        tap(primary, 'Right')
+        tap(primary, 'Right')
+        self.assertEqual(tool.page.title, 'Menu keys missing')
+        self.assertFalse(preferences.load()['keyboard_maps'])
+        tap(primary, 'Right')
+        self.assertEqual(tool.page.title, 'Add menu keys')
+        self.assertNotIn('More actions', tool.screen()[1])
+        tap(primary, 'Left')
+        tap(primary, 'Right')
+        tap(primary, 'Down')
+        tap(primary, 'Right')  # Apply anyway
+        saved = preferences.load()['keyboard_maps'][keyboard_maps.identify(primary).id]['keys']
+        self.assertEqual(saved, {'Key Q':'Play slot 1'})
+        self.assertIsNone(router.owner)
+        self.assertTrue(panel.modal)
+        tap(primary, 'Down')
+        self.assertIsNone(router.owner)
+        tap(other, 'Down')
+        self.assertEqual(router.owner, 'pad:/dev/input/event4')
 
     def test_device_setup_accepts_whole_row_in_one_packet_without_playing(self):
         keys = ['Escape'] + ['Key '+ch for ch in 'ABCDEFGHIJKLMNO']

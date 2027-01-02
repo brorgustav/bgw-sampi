@@ -438,6 +438,15 @@ class Settings(Form):
     def keyboard(self, saved=False, check=False):
         keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b, saved=saved, check=check)
 
+    @property
+    def key_prompt(self):
+        if self.kind == 'learn_key' and isinstance(self.learn_action, keyboard_setup.Wizard):
+            button = ''
+            if getattr(self.panel.b, 'launch_settings', {}).get('pirate_buttons'):
+                from panel_controls import directions
+                button = next(k for k, v in directions(self.panel.options).items() if v == 'B')
+            return self.learn_action.prompt(panel_button=button)
+
     def edit(self, key):
         if key == 'keyboard_maps':
             return self.keyboard()

@@ -64,7 +64,6 @@ def remember(values, path, enabled, isolated):
 class Hub:
     def __init__(self, controls, device, exclusive, extras, *, desktop=False):
         self.controls = controls
-        self.shared_keys = controls.keymap
         self.queue = deque()
         self.slots = {}
         self.on_disconnect = None
@@ -85,9 +84,11 @@ class Hub:
         if self.queue or self.discovery:
             controls.bank.pad_hub = self
 
+    @property
+    def shared_keys(self):
+        return self.controls.keymap
+
     def remap(self, changes):
-        # dispatch() temporarily selects a device map on controls.keymap.
-        # Keep the shared map intact even when editing from that device.
         self.controls.bank.clipboard_holds.clear()
         self.controls.bank.library_steps.cancel()
         self.shared_keys.update(changes)
@@ -101,6 +102,11 @@ class Hub:
                 if router and source == router.owner:
                     router.device_keys = pad.active_config['keys']
                     router.repeat = None
+                    if (router.device_keys and old_keys != router.device_keys and
+                            not set(calculator.NAVIGATE).issubset(router.device_keys.values())):
+                        # Allow a second controller to take over immediately
+                        # if this keyboard was remapped to play pads only.
+                        router.reset(keep_panel=True)
 
     def keyboard_for(self, source):
         """Only the physical reader that produced a Learn press can identify it."""
@@ -429,18 +435,22 @@ class Hub:
             c.bank.record_button.release(c.bank, button)
             c.bank.release_gate(button)
             return
-        if config['keys'] and isinstance(key, str) and config['keys'].get(key, 'Disabled') == 'Disabled':
+        # Resolve one action, never install a device's map on the shared
+        # controls. A menu opened by this press may poll another keyboard
+        # or apply edits before this dispatch returns.
+        mapping = config['keys'] or self.shared_keys
+        action = mapping.get(key)
+        if isinstance(key, str) and (action is None or (config['keys'] and action == 'Disabled')):
             return
+        previous = c.source, c.physical_key, c.private_slot, c.clipboard_actions
         c.physical_key = key
-        old_map = c.keymap
         c.source = source
-        c.keymap = (config['keys'] or old_map).copy()
+        c.private_slot = None
         try:
-            if c.bank.tempo_holds and c.keymap.get(key) in sq.TEMPO_ACTIONS:
-                shortcut = self.tempo_action(source, c.keymap[key])
-                if shortcut is None:
+            if c.bank.tempo_holds and action in sq.TEMPO_ACTIONS:
+                action = self.tempo_action(source, action)
+                if action is None:
                     return
-                c.keymap[key] = shortcut
             c.clipboard_actions = self.clipboard_actions(source)
             if config['independent']:
                 c.private_slot = min(self.slots.get(source, 0), c.bank.slot_count - 1)
@@ -448,7 +458,6 @@ class Hub:
                 self.last_gamepad = source
                 if config['offset'] >= c.bank.slot_count:
                     config['offset'] = 0
-                action = config['keys'][key]
                 if action in (gamepad.NEXT, gamepad.PREVIOUS):
                     return gamepad.change_group(c, config, action)
                 if action in gamepad.GROUP:
@@ -456,15 +465,11 @@ class Hub:
             if isinstance(key, int):
                 c.hit_slot(key - 1)
             else:
-                return c.pad(key, fine=fine, held=held) if fine or held else c.pad(key)
+                return c.pad(key, action=action, fine=fine, held=held)
         finally:
             if c.bank.chromatic is None:
                 self.slots[source] = c.selected
-            c.private_slot = None
-            c.physical_key = None
-            c.clipboard_actions = ()
-            c.source = 'terminal'
-            c.keymap = old_map
+            c.source, c.physical_key, c.private_slot, c.clipboard_actions = previous
 
     def discard(self):
         for pad, _, source in self.queue:

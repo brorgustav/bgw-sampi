@@ -60,13 +60,16 @@ def columns(win, label, value):
 
 
 def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False, dim=(),
-           short_menu=False):
+           short_menu=False, key_prompt=None):
     from pad_navigation import Window
     if isinstance(win, Window) and win.router.owner:
-        guide = win.router.guide(title, rows, selected, text_entry)
-        if not text_entry and win.router.last_key:
-            title = win.router.last_key + '  |  ' + title
-        footer = guide + '  ' + (footer or '')
+        if key_prompt:
+            win.router.mirror(key_prompt)
+        else:
+            guide = win.router.guide(title, rows, selected, text_entry)
+            if not text_entry and win.router.last_key:
+                title = win.router.last_key + '  |  ' + title
+            footer = guide + '  ' + (footer or '')
     import terminal_style as style
     height, width = win.getmaxyx()
     style.background(win,style.current)
@@ -82,6 +85,27 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
 
     if height < 4 or width < 12:
         line(0, 'Enlarge terminal')
+        win.refresh()
+        return
+    if key_prompt:
+        # This is a physical key request. Arrows, Return and Escape on
+        # the target keyboard are all valid assignments, not menu keys.
+        p = key_prompt
+        header = 'Press a key' if width >= 13 + len(p.progress) else 'Press'
+        line(0, header.ljust(width-len(p.progress)) + p.progress, curses.A_BOLD | style.menu('header'))
+        line(1, shorten(p.action, width).ljust(width), style.menu('focus', curses.A_REVERSE) | curses.A_BOLD)
+        details = [(p.keyboard, style.menu('section'))]
+        if p.warning:
+            details.insert(0, (p.warning, style.menu('warn') | curses.A_BOLD))
+        if p.next_action:
+            details.append(('Next  ' + p.next_action, 0))
+        if p.last_key:
+            details.append(('Last  ' + p.last_key, 0))
+        details.append((p.instruction, style.menu('muted', curses.A_DIM)))
+        for i, (value, attr) in enumerate(details[:height-3]):
+            line(2+i, shorten(value, width), attr)
+        control = 'SSH Esc to pause' if p.total else 'SSH Esc to cancel'
+        line(height-1, shorten(control, width).ljust(width), curses.A_BOLD | style.menu('footer'))
         win.refresh()
         return
     # Reserve one line for the hint and keep the five actions in place on

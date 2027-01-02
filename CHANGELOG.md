@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Each keyboard keeps its own controls while another keyboard opens a menu.
+  **Quick setup** moves relearned shortcuts off their old keys. The Pirate
+  LCD and terminal now show the target keyboard, progress and next action.
+  If you would lose menu access, Sampi offers to learn the missing keys.
 - Hold **Sample library** and **Navigate Up** or **Navigate Down** to
   load and hear successive WAVs from the grid. Releasing either button
   stops repeats and cancels an unfinished automatic replacement.

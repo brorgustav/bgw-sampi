@@ -8,6 +8,7 @@ import panel_controls
 import panel_strip
 import live_dashboard
 import controller_hints
+from keyboard_maps import KeyPrompt
 import pad_readout
 import record_feedback
 import sequence_controls as sq
@@ -80,6 +81,7 @@ class Screen:
     blend: tuple[panel_strip.LayerWave, panel_strip.LayerWave] | None = None
     layer_edit: panel_strip.LayerEdit | None = None
     capture: Capture | None = None
+    key_prompt: KeyPrompt | None = None
     envelope: tuple = ()
     seq_recording: bool = False
 
@@ -176,6 +178,9 @@ def snapshot(panel, now):
         return screen('Power', light, power=power)
     keypad = getattr(b, 'keypad_menu', None)
     if keypad and light and not panel.modal:
+        if isinstance(keypad, KeyPrompt):
+            return screen('Keypad', light, menu=('Press a key', (keypad.action,), 0, keypad.keyboard),
+                          menu_kind='learn_key', key_prompt=keypad)
         return screen('Keypad', light, menu=keypad)
     show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
     if light and not show_strip:
@@ -226,8 +231,9 @@ def snapshot(panel, now):
             menu = panel_controls.menu_detail(menu, keys)
         links = panel.menu_links if menu and kind not in ('', 'notice') else ()
         envelope = panel.menu_envelope() if kind in ('fields', 'edit') else ()
+        prompt = getattr(panel.tool, 'key_prompt', None) if kind == 'learn_key' else None
         return screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons,
-                      envelope=envelope, menu_links=links)
+                      envelope=envelope, menu_links=links, key_prompt=prompt)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
         return screen('Shortcuts', light, shortcut=shortcut)

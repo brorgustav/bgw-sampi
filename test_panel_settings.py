@@ -473,6 +473,30 @@ class Editor(unittest.TestCase):
         self.open('MIDI & Controllers', 'USB HID', 'Map keyboard', 'Quick setup')
         self.assertIn('[x] Slots 1-37', self.p.detail[1])
 
+    def test_device_capture_shows_the_target_and_rotated_pause_key_without_menu_hints(self):
+        import time
+        import panel_view
+        from test_keyboard_setup import keyboard
+        self.p.b.launch_settings = {'pirate_buttons': True}
+        self.p.options['screen_rotate'] = 180
+        self.open('MIDI & Controllers', 'USB HID', 'Map keyboard', 'Quick setup', 'Start 16 keys')
+        first = panel_view.snapshot(self.p, time.monotonic())
+        self.assertEqual(first.key_prompt.progress, '1/16')
+        self.assertEqual(first.key_prompt.controls, 'Panel X to pause')
+        self.assertFalse(first.buttons)
+        self.s.capture_key('Key Q', keyboard())
+        self.p.poll()
+        second = panel_view.snapshot(self.p, time.monotonic())
+        self.assertEqual((second.key_prompt.action, second.key_prompt.last_key),
+                         ('Play slot 2', 'Key Q'))
+        self.send('B')
+        self.assertEqual(self.s.page.title, 'Paused')
+        self.assertIsNone(panel_view.snapshot(self.p, time.monotonic()).key_prompt)
+        self.send('A')
+        self.assertEqual(self.s.key_prompt, second.key_prompt)
+        self.assertFalse(self.p.b.trigger_count)
+        self.assertFalse(preferences.load()['keyboard_maps'])
+
     def test_slot_wizard_panel_learns_without_playing_and_updates_live_once(self):
         import calculator
         import controllers
